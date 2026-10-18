@@ -1,0 +1,25 @@
+# Private runtime data and secrets
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+backups/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*
+# Local tooling and generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+.DS_Store
+Thumbs.db
