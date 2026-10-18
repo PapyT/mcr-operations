@@ -292,7 +292,7 @@ def install(s):
    profiles=profile_query(s,c,u)
    submissions=submission_rows(s,c,u,dict(req.query_params))
    products=s.rows(c,'SELECT id,sku,name,category,pack,unit,carton_size,stock,source FROM products WHERE active=1 ORDER BY name')
-   batches=s.rows(c,'SELECT b.id,b.number,b.product_id,p.name product_name,b.target,b.produced,b.rejected,b.status FROM batches b JOIN products p ON p.id=b.product_id ORDER BY b.id DESC LIMIT 200')
+   batches=s.rows(c,'SELECT b.id,b.number,b.product_id,p.name product_name,b.target,b.produced,b.rejected,b.status FROM batches b JOIN products p ON p.id=b.product_id ORDER BY b.id DESC')
    monthly=s.rows(c,"SELECT substr(s.completed_at,1,7) month,SUM(i.quantity) units,COUNT(DISTINCT s.id) transactions FROM sales s JOIN sale_items i ON i.sale_id=s.id WHERE s.status='Completed' GROUP BY substr(s.completed_at,1,7) ORDER BY month")
    categories=s.rows(c,"SELECT p.category,SUM(i.quantity) units FROM sale_items i JOIN sales s ON s.id=i.sale_id JOIN products p ON p.id=i.product_id WHERE s.status='Completed' GROUP BY p.category ORDER BY units DESC")
    supervisors=s.rows(c,"SELECT id,name,role FROM users WHERE active=1 AND role IN ('owner','operations') ORDER BY name") if u['role']=='owner' else []

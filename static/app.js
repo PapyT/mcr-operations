@@ -12,7 +12,7 @@ const accessible=p=>access[p]?.includes(APP.user?.role);
 const parseDate=s=>new Date(s&&(/[zZ]$|[+-]\d\d:\d\d$/.test(s)?s:s.replace(' ','T')+'Z'));
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const inYear=s=>parseDate(s).getFullYear()===APP.year;
-function reportScope(){return `<p class="scope">${icon('info')} Figures reflect loaded records: up to 300 sales and 400 payments. Use the register export for this loaded set; these are not certified lifetime totals.</p>`}
+function reportScope(){return `<p class="scope">${icon('info')} Figures use all records available to your role and the selected year. These are operational summaries; reconcile them with approved financial records.</p>`}
 function yearSelect(){const years=[...new Set([new Date().getFullYear(),APP.year,...APP.data.sales.map(s=>parseDate(s.created_at).getFullYear()),...APP.data.payments.map(s=>parseDate(s.created_at).getFullYear())])].filter(Number.isFinite).sort((a,b)=>b-a);return `<label for="reportyear" class="small muted">Reporting year</label> <select id="reportyear" aria-label="Reporting year">${years.map(y=>`<option ${y===APP.year?'selected':''}>${y}</option>`).join('')}</select>`}
 
 const roles={owner:'Owner',sales:'Sales',finance:'Finance',operations:'Operations'};

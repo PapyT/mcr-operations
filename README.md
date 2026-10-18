@@ -30,7 +30,7 @@ Data persists in `mcr.sqlite3` beside the app by default. To choose another secu
 
 ## Validation and operating limits
 
-- Designed for a single privately hosted office installation or testing environment. It **is not a Vercel-ready multi-instance deployment**, because SQLite requires persistent local storage. Cloud deployment should migrate data to managed PostgreSQL, use HTTPS and enforce network security.
+- Designed for a single privately hosted office installation or testing environment. Local mode uses SQLite. The Vercel deployment uses the connected Turso database through SQL over HTTP, with no local-file fallback. Use HTTPS and enforce access controls.
 - Login uses PBKDF2 password hashes, HttpOnly SameSite cookies, expiry, permission-checked mutation endpoints, SQLite transactions and an audit log. Production deployment still requires vulnerability review, HTTPS termination, regular backups and account recovery procedure.
 - Transactions begin **empty**. The UI contains no fabricated company sales. Enter approved company data.
 - Manufacturing consumption is tracked via batch material entries (`SKU,quantity` per line). QC approval checks material availability, deducts consumed materials, and adds accepted finished units atomically. It does not define engineering recipes or safety tests; those are company controlled.
@@ -60,7 +60,7 @@ node tests/test_render.cjs
 
 Backend tests use a temporary database and do not modify mcr.sqlite3. Node is optional and used only for the frontend rendering regression suite, not to run the application.
 
-Reporting explicitly identifies its loaded-record scope: the current API returns up to 300 sales, 400 payments and smaller limits for other operational registers. A year filter separates calendar years; it does not remove these limits. Comprehensive lifetime reporting needs server-side aggregation and pagination before production reliance.
+The current state API returns the full operational history permitted for the signed-in role. Reports apply the selected calendar year. Larger installations should add pagination and server-side aggregation as the dataset grows.
 
 
 ## Operations Intern (SIWES)
@@ -73,3 +73,14 @@ Startup applies the backed-up, idempotent SIWES migration. Existing staff and bu
 ## Editing staff details
 
 Owner → Team & Access → Edit. Regular staff names, usernames, roles and Active/Inactive status can be updated. Intern Edit opens placement management including username and placement dates. Passwords remain unchanged; other edited accounts must sign in again. Reassign unexpired placements before disabling or demoting a supervisor. See docs/staff-editing.md for usage, safeguards and tests. Restart Uvicorn after installing this source update.
+
+
+## Vercel deployment and current records
+
+`app.py` exports the FastAPI application. Python 3.12 and runtime dependencies are declared in pyproject.toml. `cloud_db.py` uses the official `turso_serverless` driver when TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are supplied by the Vercel integration. Credentials are server-only and must never be committed.
+
+Cloud startup verifies the existing schema migration and accounts. It never seeds an empty database, overwrites accounts or recreates records. Local SQLite initialization and migrations remain available when Turso variables are absent. A Vercel runtime without durable database configuration fails closed. All stock/payment/QC transactions retain BEGIN IMMEDIATE, foreign keys and rollback.
+
+The initial transfer was verified by complete per-table hashes and counts, including account password hashes, record IDs and intern review snapshots. Local browser sessions were intentionally excluded; sign in again using existing credentials. The one-time import and verification utilities are not part of the production source.
+
+After cutover, use the Vercel app for new entries. The local SQLite installation is a separate database and does not synchronise with Turso.

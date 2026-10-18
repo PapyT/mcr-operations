@@ -39,6 +39,10 @@ async def integrity_error(req:Request, exc:sqlite3.IntegrityError):
   return JSONResponse({'detail':'A record with this SKU, username or receipt reference already exists.'},status_code=409)
  return JSONResponse({'detail':'Record validation failed. Check the values and linked records.'},status_code=400)
 
+if os.environ.get('TURSO_DATABASE_URL'):
+ from turso_serverless import IntegrityError as CloudIntegrityError
+ app.add_exception_handler(CloudIntegrityError,integrity_error)
+
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def hash_password(p):
  salt=secrets.token_bytes(16)
@@ -49,6 +53,11 @@ def verify_password(p, stored):
  except Exception:return False
 
 def connect():
+ if os.environ.get('TURSO_DATABASE_URL'):
+  from cloud_db import connect as cloud_connect
+  return cloud_connect()
+ if os.environ.get('VERCEL'):
+  raise RuntimeError('A durable Turso database is required on Vercel')
  c=sqlite3.connect(DB,timeout=15,isolation_level=None)
  c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON');c.execute('PRAGMA busy_timeout=15000')
  return c
@@ -77,6 +86,14 @@ def integer(v,minimum=0):
  return n
 
 def init():
+ if os.environ.get('TURSO_DATABASE_URL'):
+  with closing(connect()) as c:
+   version=row(c,'SELECT version FROM schema_migrations WHERE version=?',(interns.VERSION,))
+   if not version or not row(c,'SELECT id FROM users LIMIT 1'):
+    raise RuntimeError('Import the existing database before serving this deployment')
+  return
+ if os.environ.get('VERCEL'):
+  raise RuntimeError('A durable Turso database is required on Vercel')
  DB.parent.mkdir(parents=True,exist_ok=True)
  with closing(connect()) as c:
   c.executescript(SCHEMA)
@@ -150,16 +167,16 @@ def state(req:Request):
   'products':rows(c,'SELECT * FROM products WHERE active=1 ORDER BY id DESC'),
   'customers':rows(c,'SELECT * FROM customers ORDER BY id DESC'),
   'suppliers':rows(c,'SELECT * FROM suppliers ORDER BY id DESC'),
-  'sales':rows(c,'SELECT * FROM sales ORDER BY id DESC LIMIT 300'),
-  'items':rows(c,'SELECT * FROM sale_items ORDER BY id DESC LIMIT 1200'),
-  'payments':rows(c,'SELECT * FROM payments ORDER BY id DESC LIMIT 400'),
-  'approvals':rows(c,'SELECT * FROM approvals ORDER BY id DESC LIMIT 200'),
-  'batches':rows(c,'SELECT b.*,p.name product_name FROM batches b JOIN products p ON p.id=b.product_id ORDER BY b.id DESC LIMIT 200'),
-  'receipts':rows(c,'SELECT r.*,p.name product_name,s.name supplier_name FROM receipts r LEFT JOIN products p ON p.id=r.product_id LEFT JOIN suppliers s ON s.id=r.supplier_id ORDER BY r.id DESC LIMIT 200'),
-  'expenses':rows(c,'SELECT * FROM expenses ORDER BY id DESC LIMIT 250'),
-  'returns':rows(c,'SELECT * FROM returns ORDER BY id DESC LIMIT 200'),
-  'batch_materials':rows(c,'SELECT * FROM batch_materials ORDER BY id DESC LIMIT 300'),
-  'movements':rows(c,'SELECT m.*,p.name product_name FROM stock_movements m JOIN products p ON p.id=m.product_id ORDER BY m.id DESC LIMIT 400')}
+  'sales':rows(c,'SELECT * FROM sales ORDER BY id DESC'),
+  'items':rows(c,'SELECT * FROM sale_items ORDER BY id DESC'),
+  'payments':rows(c,'SELECT * FROM payments ORDER BY id DESC'),
+  'approvals':rows(c,'SELECT * FROM approvals ORDER BY id DESC'),
+  'batches':rows(c,'SELECT b.*,p.name product_name FROM batches b JOIN products p ON p.id=b.product_id ORDER BY b.id DESC'),
+  'receipts':rows(c,'SELECT r.*,p.name product_name,s.name supplier_name FROM receipts r LEFT JOIN products p ON p.id=r.product_id LEFT JOIN suppliers s ON s.id=r.supplier_id ORDER BY r.id DESC'),
+  'expenses':rows(c,'SELECT * FROM expenses ORDER BY id DESC'),
+  'returns':rows(c,'SELECT * FROM returns ORDER BY id DESC'),
+  'batch_materials':rows(c,'SELECT * FROM batch_materials ORDER BY id DESC'),
+  'movements':rows(c,'SELECT m.*,p.name product_name FROM stock_movements m JOIN products p ON p.id=m.product_id ORDER BY m.id DESC')}
   if u['role']=='sales':
    for key in ('expenses','receipts','batches','batch_materials','movements','suppliers'):data[key]=[]
   if u['role']=='operations':
@@ -168,7 +185,7 @@ def state(req:Request):
    data['users']=rows(c,'SELECT id,name,username,role,active,created_at,must_change_password FROM users ORDER BY id')
    data['intern_profiles']=interns.profile_query(sys.modules[__name__],c,u)
    data['supervisors']=rows(c,"SELECT id,name,role FROM users WHERE active=1 AND role IN ('owner','operations') ORDER BY name")
-  if u['role'] in ('owner','finance'):data['audit']=rows(c,'SELECT a.*,u.name actor_name FROM audit a LEFT JOIN users u ON a.actor_id=u.id ORDER BY a.id DESC LIMIT 150')
+  if u['role'] in ('owner','finance'):data['audit']=rows(c,'SELECT a.*,u.name actor_name FROM audit a LEFT JOIN users u ON a.actor_id=u.id ORDER BY a.id DESC')
   return {'user':u,'data':data}
 @app.post('/api/action')
 async def action(req:Request):
